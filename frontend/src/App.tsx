@@ -3,16 +3,17 @@ import { api, AccountContext, type Account } from "./api";
 import { Msg, PillTab } from "./components/Common";
 import { NoticesProvider, NoticeMenu, useNotices } from "./components/Notices";
 import BloggersPage from "./pages/Bloggers";
-import CollectPage from "./pages/Collect";
+import CollectPage, { type CollectJump } from "./pages/Collect";
 import CollectionPage from "./pages/Collection";
 import SettingsPage from "./pages/Settings";
 import MonitorPage from "./pages/Monitor";
+import PublishingPage from "./pages/Publishing";
 import { KeepAlive, PageCacheProvider } from "./components/PageCache";
-const TABS = [["monitor", "数据"], ["collection", "指数"], ["bloggers", "博主"], ["collect", "采集"], ["settings", "帐号"]];
+const TABS = [["monitor", "数据"], ["publishing", "发布"], ["collection", "指数"], ["bloggers", "博主"], ["collect", "采集"], ["settings", "帐号"]];
 const ACCOUNT_KEY = "everyone-content-selected-account";
 
 function TopNav({ current, tab, setTab, onNoticeAction }: {
-  current: Account; tab: string; setTab: (key: string) => void; onNoticeAction: (section: "auth" | "logs") => void;
+  current: Account; tab: string; setTab: (key: string) => void; onNoticeAction: (section: "auth" | "logs", logTab?: "index" | "platform") => void;
 }) {
   const { bloggerCount } = useNotices();
   return (
@@ -37,7 +38,7 @@ export default function App() {
   const [id, setId] = useState<number | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [first, setFirst] = useState("");
   // 每次点击提醒中的操作都可跳到对应的采集小节。
-  const [jump, setJump] = useState<{ section: string } | null>(null);
+  const [jump, setJump] = useState<CollectJump | null>(null);
   const selectAccount = useCallback((selected: number | null) => {
     setId(selected);
     if (selected === null) localStorage.removeItem(ACCOUNT_KEY);
@@ -78,11 +79,12 @@ export default function App() {
   const update = (a: Account) => setAccounts((rows) => rows?.map((old) => old.id === a.id ? a : old) ?? null);
   return <div className="mx-auto min-h-screen max-w-7xl px-4 pb-16 sm:px-6">
     {current && <AccountContext.Provider value={current.id}><PageCacheProvider key={current.id}><NoticesProvider>
-      <TopNav current={current} tab={tab} setTab={setTab} onNoticeAction={section => { setJump({ section }); setTab("collect"); }} />
+      <TopNav current={current} tab={tab} setTab={setTab} onNoticeAction={(section, logTab) => { setJump({ section, logTab }); setTab("collect"); }} />
       {error && <div className="mb-4"><Msg tone="error">{error}</Msg></div>}
       <main>
         {current.status === "archived" && tab !== "settings" && <p className="mb-5 text-sm text-warn">当前账号已归档，可查看历史；恢复账号请进入「帐号」。</p>}
-        <KeepAlive active={tab === "monitor"}><MonitorPage /></KeepAlive>
+        <KeepAlive active={tab === "monitor"}><MonitorPage onOpenConnect={() => { setJump({ section: "auth" }); setTab("collect"); }} /></KeepAlive>
+        <KeepAlive active={tab === "publishing"}><PublishingPage /></KeepAlive>
         <KeepAlive active={tab === "collection"}><CollectionPage /></KeepAlive>
         <KeepAlive active={tab === "bloggers"}><BloggersPage /></KeepAlive>
         <KeepAlive active={tab === "collect"}><CollectPage current={current} onUpdate={update} jumpTo={jump} /></KeepAlive>

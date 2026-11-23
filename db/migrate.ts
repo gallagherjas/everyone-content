@@ -44,7 +44,7 @@ function migrateBeijingDays(db: DatabaseSync) {
   }
 }
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 export function migrate(db: DatabaseSync, _filename: string) {
   const readVersion = () => Number(db.prepare('PRAGMA user_version').get()?.user_version);
@@ -185,6 +185,7 @@ export function migrate(db: DatabaseSync, _filename: string) {
       PRIMARY KEY(provider,auth_path)
     );`);
     migrateCollectionBudgets(db);
+    if (version < 11) db.exec(readFileSync(new URL('./platforms.sql', import.meta.url), 'utf8'));
     db.exec(`PRAGMA user_version=${SCHEMA_VERSION}; COMMIT`);
   } catch (error) {
     db.exec('ROLLBACK');

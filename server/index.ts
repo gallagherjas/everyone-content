@@ -44,6 +44,8 @@ import { planCollection } from '../collector/core/planner.ts';
 import { bloggerOverview, bloggerDetail } from '../collector/core/bloggers.ts';
 import { pendingBloggerAccount, runScheduledCollection, type CollectionLaunch } from '../lib/collection-scheduler.ts';
 import { writingCorpus, saveWriting } from '../lib/writing.ts';
+import { platformApi } from './platforms.ts';
+import { schedulePlatforms, platformJobs } from '../lib/platform-jobs.ts';
 const PORT = Number(process.env.WEB_PORT ?? 8788),
   DIST = join(ROOT, 'frontend', 'dist');
 const platformLogin = new PlatformLoginManager({ onConnected: () => setTimeout(scheduleCollection, 0).unref() });
@@ -182,6 +184,7 @@ function scheduleCollection() {
   let db: DatabaseSync | undefined;
   try {
     db = openDb();
+    if (schedulePlatforms(db)) return;
     if (runScheduledCollection(db, (id, options) => startCollection(db!, id, options))) return;
     const pending = pendingBloggerAccount(db);
     if (pending) startCollection(db, pending, { only: 'author' });
@@ -208,6 +211,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, db: Data
   if (path === '/api/context' && method === 'GET')
     return json(res, context(db, id, url.searchParams.get('strategy_sha')));
   if (method !== 'GET' && !/^\/api\/(auth\/[\w-]+\/cancel|accounts\/\d+)$/.test(path)) activeAccount(db, id);
+  const platformResult = await platformApi(db,id,path,method,()=>body(req));
+  if (platformResult) return json(res,platformResult.data,platformResult.code ?? 200);
   const auth = path.match(/^\/api\/auth\/([\w-]+)(?:\/(start|cancel|reuse))?$/);
   if (auth && Object.hasOwn(LOGIN_PLATFORMS, auth[1])) {
     const provider = auth[1] as CollectionProvider;
@@ -228,6 +233,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, db: Data
     if (!name) throw new InputError('账号名称不能为空');
     const status = b.status ?? a.status;
     if (!['active', 'archived'].includes(status)) throw new InputError('账号状态无效');
+    if(status==='archived' && platformJobs(db,id).some(job=>job.status==='running'))throw new InputError('平台任务正在运行，请完成或停止后归档账号',409);
     const config = b.config === undefined ? a.config : validateConfig(b.config);
     db.prepare('UPDATE accounts SET name=?,profile_url=?,status=?,config=? WHERE id=?').run(
       name,
@@ -241,6 +247,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, db: Data
   }
   if (acct && method === 'DELETE') {
     if (Number(acct[1]) !== id) throw new InputError('账号上下文不一致', 409);
+    if(platformJobs(db,id).some(job=>job.status==='running'))throw new InputError('平台任务正在运行，请完成或停止后删除账号',409);
     let unlock: () => void;
     try { unlock = lock('collection'); }
     catch { throw new InputError('采集正在运行，请等本轮结束后删除帐号。', 409); }

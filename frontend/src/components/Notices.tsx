@@ -7,9 +7,10 @@ type Issue =
   | { kind: "paused"; provider: string; error: string }
   | { kind: "disabled"; error: string; count: number }
   | { kind: "run_failed" | "run_partial" };
+type PlatformIssue = {kind:'platform_failed';provider:string;error:string};
 interface NoticesData {
   auth: { provider: string }[];
-  issues: Issue[];
+  issues: (Issue|PlatformIssue)[];
   bloggers: { id: number; name: string; latest: string | null; items: { title: string; url: string; addedAt: string }[] }[];
 }
 type BloggerRow = NoticesData["bloggers"][number] & { count: number };
@@ -24,14 +25,15 @@ const writeSeen = (account: number, value: Record<string, string>) =>
 
 interface NoticesState {
   auth: NoticesData["auth"];
-  issues: Issue[];
+  issues: (Issue|PlatformIssue)[];
   bloggers: BloggerRow[];
   bloggerCount: number;
   markBloggerSeen: (id: number) => void;
 }
 const NoticesState = createContext<NoticesState>({ auth: [], issues: [], bloggers: [], bloggerCount: 0, markBloggerSeen: () => {} });
 
-function describeIssue(issue: Issue) {
+function describeIssue(issue: Issue|PlatformIssue) {
+  if(issue.kind==='platform_failed')return {title:`${names[issue.provider] ?? issue.provider}平台任务未完成`,detail:issue.error};
   if (issue.kind === "paused") return { title: `${names[issue.provider] ?? issue.provider}采集已暂停`, detail: reason(issue.error) };
   if (issue.kind === "disabled") return { title: `${issue.count} 个采集任务已停用`, detail: reason(issue.error) };
   return { title: issue.kind === "run_partial" ? "最近一轮部分采集失败" : "最近一轮采集失败", detail: null };
@@ -88,7 +90,7 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
 }
 export const useNotices = () => useContext(NoticesState);
 
-export function NoticeMenu({ onAction }: { onAction: (section: "auth" | "logs") => void }) {
+export function NoticeMenu({ onAction }: { onAction: (section: "auth" | "logs", logTab?: "index" | "platform") => void }) {
   const { auth, issues } = useNotices();
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -112,10 +114,10 @@ export function NoticeMenu({ onAction }: { onAction: (section: "auth" | "logs") 
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
-  const goTo = (section: "auth" | "logs") => {
+  const goTo = (section: "auth" | "logs", logTab?: "index" | "platform") => {
     setOpen(false);
     trigger.current?.focus();
-    onAction(section);
+    onAction(section, logTab);
   };
   return <div ref={container} className="relative col-start-2 row-start-1 ml-auto shrink-0 self-center"
     onPointerEnter={event => { if (event.pointerType === "mouse") setOpen(true); }}
@@ -145,13 +147,13 @@ export function NoticeMenu({ onAction }: { onAction: (section: "auth" | "logs") 
           </li>)}
           {issues.map(issue => {
             const { title, detail } = describeIssue(issue);
-            return <li key={issue.kind === "paused" ? issue.provider + "-paused" : issue.kind === "disabled" ? issue.error + "-disabled" : issue.kind}
+            return <li key={issue.kind === "paused" || issue.kind==='platform_failed' ? issue.provider + '-'+issue.kind : issue.kind === "disabled" ? issue.error + "-disabled" : issue.kind}
               className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0 text-sm">
                 <p>{title}</p>
                 {detail && <p className="mt-0.5 text-xs leading-5 text-muted">{detail}</p>}
               </div>
-              <button className="btn-sm shrink-0" type="button" onClick={() => goTo("logs")}>查看日志</button>
+              <button className="btn-sm shrink-0" type="button" onClick={() => goTo("logs", issue.kind === "platform_failed" ? "platform" : "index")}>查看日志</button>
             </li>;
           })}
         </ul> : <p className="text-sm text-muted">暂无异常。</p>}

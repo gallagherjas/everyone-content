@@ -23,6 +23,7 @@ People running multiple content accounts face three scattered things: topic choi
 - **Collection with facts**: per-account keywords and exclusion words pull topics, videos, and creator boards from the Douyin Index, and tracked bloggers add their works and daily stats, driving topic choices with real data instead of guesswork and vibes.
 - **Decisions with a profile**: each account maintains a seven-part profile (positioning, persona, audience, conversion, strategy, format, boundaries), checked item by item during topic review to keep every topic aligned with the account's positioning and goals.
 - **Writing in your style**: start by collecting at least 3 of your own scripts (300+ characters in total); drafts are generated from your writing preferences and keep improving as more of your own writing comes in. The gate exists for better drafts — so the style keeps getting closer to yours and stays free of the AI flavor.
+- **Operate your own channels**: follower counts, work metrics, snapshots, and publishing schedules share the workbench. See [Owned accounts and publishing](#owned-accounts-and-publishing).
 
 Tip: the agent never picks topics for you, because it leans too heavily on historical data and lacks creativity — this project reviews topics, it does not generate them. We also hope you become a genuinely creative person: some ideas may be inspired by others, but never just trust the AI!!
 
@@ -57,6 +58,24 @@ Open an agent conversation in the project directory and try either of these requ
 ## Multi-account
 
 Each account is an independent local workspace for content operations, with a name you choose. Keywords, index authorization, exclusion words, profiles, and collection results are maintained per account. New accounts start blank.
+
+## Owned accounts and publishing
+
+Install Google Chrome locally. In Collect → Connections, open the platform login, sign in in the dedicated Chrome window, and check the login. Each workspace and platform has its own browser profile. Enter and confirm the platform ID when it cannot be detected automatically. Save the X username in each platform's account settings.
+
+| Capability | Coverage |
+|---|---|
+| Followers, registered-work metrics, publishing form filling, platform scheduling | Bilibili, Douyin, Xiaohongshu, WeChat Channels, YouTube, X, Instagram |
+| Discover the account's full work list | Bilibili, Douyin, Xiaohongshu |
+| Associate works on other platforms | Register a URL in Data → Owned Works or retrieve the publishing record; WeChat Channels keeps status and reads metrics in its creator dashboard |
+
+Collect data from Collect → Overview to save follower and work snapshots, configure Beijing-time schedules in Collect → Schedule, and inspect platform task logs in Collect → Logs. Schedules run while the workbench is open and follow the [collection policy](lib/platforms.ts). Growth uses actual calendar dates; stale data shows its date and unavailable metrics stay empty. Previous overview history is retained, while each new browser binding starts a separate dataset.
+
+In Publishing, register a directory containing `publish.json`, or paste the JSON in the form. Video and cover paths are relative to that directory; MP4/MOV files need moov before media data. The [Chinese README example](README.md#自有账号与发布) shows the seven platform fields. Start filling immediately or set a future start time. The JSON `schedule` sets the platform's publication time and must include a timezone.
+
+Review and submit in each platform's dedicated Chrome window, then retrieve publishing records to associate works. Projects show current metrics, cumulative trends, and observed samples near days 1, 3, and 7; missing samples remain pending. Check interrupted uploads before allowing another upload. Automatic filling missed on an earlier date requires manual action.
+
+Adapters reuse public Maitian sources. See [vendor/maitian](vendor/maitian/README.md) for provenance and local changes. New platforms declare their metadata and adapters; the UI exposes their supported capabilities.
 
 ## Privacy & data boundaries
 

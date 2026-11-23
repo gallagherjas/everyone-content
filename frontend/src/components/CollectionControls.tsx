@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AUTH_ERROR, INDEX_SCOPES, PLATFORM_PROVIDERS, type CollectionProvider, type ScheduleScope } from "../../../lib/collection-schedule";
+import { AUTH_ERROR, INDEX_SCOPES, type CollectionProvider, type ScheduleScope } from "../../../lib/collection-schedule";
 import { useApi } from "../api";
 import { collectionNames, reason } from "../labels";
+import { ActionRow, SubSection } from "./Common";
 import { useInvalidatePages } from "./PageCache";
+import { PlatformCollectionGrid, type ConnectionView } from "./PlatformConnections";
 
 const OUTCOME: Record<string, string> = {
   done: "采集完成，结果已更新。",
@@ -18,6 +20,7 @@ type RunTarget = ScheduleScope | number;
 interface ActiveRun { target: RunTarget; id: number | null; percent: number }
 interface RunResult { target: RunTarget; message: string; failed: boolean }
 interface Progress { running: boolean; progress: number | null; status: string | null }
+
 export function useManualCollection() {
   const api = useApi(), invalidate = useInvalidatePages();
   const [active, setActive] = useState<ActiveRun | null>(null);
@@ -27,7 +30,7 @@ export function useManualCollection() {
   useEffect(() => {
     if (!id || target === undefined) return;
     let live = true;
-    const poll = () => api<Progress>(`/api/collection/progress?run_id=${id}`).then(progress => {
+    const poll = () => api<Progress>(`/api/collection/progress?run_id=${id}`).then((progress) => {
       if (!live) return;
       if (progress.running) {
         setActive({ target, id, percent: progress.progress ?? 0 });
@@ -36,8 +39,11 @@ export function useManualCollection() {
       live = false;
       const status = progress.status ?? "";
       setActive(null);
-      setResult({ target, failed: status === "partial" || status === "failed",
-        message: OUTCOME[status] ?? "采集已结束，请查看「采集 → 日志」。" });
+      setResult({
+        target,
+        failed: status === "partial" || status === "failed",
+        message: OUTCOME[status] ?? "采集已结束，请查看「采集 → 日志」。",
+      });
       invalidate();
     }).catch(() => {});
     void poll();
@@ -45,20 +51,21 @@ export function useManualCollection() {
     return () => { live = false; clearInterval(timer); };
   }, [api, id, target, invalidate]);
 
-  const start = async (target: RunTarget) => {
+  const start = async (nextTarget: RunTarget) => {
     if (active) return;
     setResult(null);
-    setActive({ target, id: null, percent: 0 });
+    setActive({ target: nextTarget, id: null, percent: 0 });
     try {
-      const { run_id } = await (typeof target === "number"
-        ? api<{ run_id: number }>(`/api/collection/records/${target}/retry`, { method: "POST" })
+      const { run_id } = await (typeof nextTarget === "number"
+        ? api<{ run_id: number }>(`/api/collection/records/${nextTarget}/retry`, { method: "POST" })
         : api<{ run_id: number }>("/api/run/collect", {
-          method: "POST", body: JSON.stringify({ only: target }),
+          method: "POST",
+          body: JSON.stringify({ only: nextTarget }),
         }));
-      setActive({ target, id: run_id, percent: 0 });
+      setActive({ target: nextTarget, id: run_id, percent: 0 });
     } catch (error) {
       setActive(null);
-      setResult({ target, message: String(error), failed: true });
+      setResult({ target: nextTarget, message: String(error), failed: true });
       invalidate();
     }
   };
@@ -69,68 +76,146 @@ function ManualCollect({ scope, disabled, run }: {
   scope: ScheduleScope; disabled: boolean; run: ReturnType<typeof useManualCollection>;
 }) {
   const { active, result, start } = run;
-  return <CollectionRow label={collectionNames[scope]}>
-    <button type="button" className="btn-primary shrink-0" disabled={disabled || !!active}
-      aria-label={`手动采集${collectionNames[scope]}`} onClick={() => void start(scope)}>
-      {active?.target === scope ? `采集中 ${active.percent}%` : "手动采集"}
-    </button>
-    <CollectionRunResult result={result} target={scope} />
-  </CollectionRow>;
+  return (
+    <CollectionRow
+      label={
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="shrink-0">{collectionNames[scope]}</span>
+          <CollectionRunResult result={result} target={scope} inline />
+        </span>
+      }
+    >
+      <button
+        type="button"
+        className="btn-sm shrink-0"
+        disabled={disabled || !!active}
+        aria-label={`手动采集${collectionNames[scope]}`}
+        onClick={() => void start(scope)}
+      >
+        {active?.target === scope ? `采集中 ${active.percent}%` : "手动采集"}
+      </button>
+    </CollectionRow>
+  );
 }
 
-export function CollectionRunResult({ result, target }: { result: RunResult | null; target: RunTarget }) {
-  return result?.target === target && <p role={result.failed ? "alert" : "status"}
-    className={`w-full text-xs ${result.failed ? "text-danger" : "text-muted"}`}>{result.message}</p>;
+export function CollectionRunResult({
+  result,
+  target,
+  inline = false,
+}: {
+  result: RunResult | null;
+  target: RunTarget;
+  inline?: boolean;
+}) {
+  return (
+    result?.target === target && (
+      <p
+        role={result.failed ? "alert" : "status"}
+        title={result.message}
+        className={`${inline ? "min-w-0 truncate font-normal" : "w-full"} text-xs ${
+          result.failed ? "text-danger" : "text-muted"
+        }`}
+      >
+        {result.message}
+      </p>
+    )
+  );
 }
 
 export function CollectionRow({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-canvas/50 px-3.5 py-2.5">
-    <h4 className="min-w-24 flex-1 text-sm font-medium">{label}</h4>
-    {children}
-  </div>;
+  return <ActionRow label={label}>{children}</ActionRow>;
 }
 
 export function SourceBlocker({ error, disabled, onConnect, onResume }: {
   error: string; disabled: boolean; onConnect: () => void; onResume: () => void;
 }) {
   const needsConnection = AUTH_ERROR.test(error);
-  return <div className="flex items-center gap-2 text-xs text-muted">
-    <span>{reason(error)}</span>
-    <button className="btn shrink-0" disabled={!needsConnection && disabled} onClick={needsConnection ? onConnect : onResume}>
-      {needsConnection ? "连接设置" : "恢复采集"}
-    </button>
-  </div>;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn/[0.06] px-3.5 py-2.5 text-xs text-ink">
+      <span>{reason(error)}</span>
+      <button
+        type="button"
+        className="btn-sm shrink-0"
+        disabled={!needsConnection && disabled}
+        onClick={needsConnection ? onConnect : onResume}
+      >
+        {needsConnection ? "连接设置" : "恢复采集"}
+      </button>
+    </div>
+  );
 }
 
-export default function CollectionControls({ archived, credentials, blockers, hasKeywords, hasBloggers, run, onConnect, onResume }: {
-  archived: boolean; credentials?: Record<string, boolean>; blockers?: Record<CollectionProvider, string | null>;
-  hasKeywords: boolean; hasBloggers: boolean; run: ReturnType<typeof useManualCollection>;
-  onConnect: () => void; onResume: (provider: CollectionProvider) => void;
+export default function CollectionControls({
+  archived,
+  blockers,
+  hasKeywords,
+  hasBloggers,
+  run,
+  platforms,
+  platformBusy = false,
+  onRefreshPlatforms,
+  onConnect,
+  onResume,
+}: {
+  archived: boolean;
+  credentials?: Record<string, boolean>;
+  blockers?: Record<CollectionProvider, string | null>;
+  hasKeywords: boolean;
+  hasBloggers: boolean;
+  run: ReturnType<typeof useManualCollection>;
+  platforms?: ConnectionView[];
+  platformBusy?: boolean;
+  onRefreshPlatforms?: () => void;
+  onConnect: () => void;
+  onResume: (provider: CollectionProvider) => void;
 }) {
-  const scopes = PLATFORM_PROVIDERS.filter(provider => credentials?.[provider]);
-  const grid = "grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3";
   const blocked = (provider: CollectionProvider) => {
     const error = blockers?.[provider];
-    return error && <SourceBlocker error={error} disabled={archived || !!run.active} onConnect={onConnect} onResume={() => onResume(provider)} />;
+    return (
+      error && (
+        <SourceBlocker
+          error={error}
+          disabled={archived || !!run.active}
+          onConnect={onConnect}
+          onResume={() => onResume(provider)}
+        />
+      )
+    );
   };
 
-  return <div className="mt-5 space-y-5 border-t border-line pt-5">
-    <div className="space-y-2">
-      <h3 className="text-base font-semibold">抖音指数采集</h3>
-      {blocked('index')}
-      <div className={grid}>
-        {INDEX_SCOPES.map(scope => <ManualCollect key={scope} scope={scope} run={run}
-          disabled={archived || blockers?.index !== null || !(scope === "author" ? hasBloggers : hasKeywords)} />)}
-      </div>
+  return (
+    <div className="mt-6 space-y-6">
+      <SubSection
+        divided
+        title="抖音指数采集"
+        description="话题榜、视频榜按采集词查询，达人指数随视频榜更新；博主追踪按已登记昵称拉取。"
+      >
+        {blocked("index")}
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          {INDEX_SCOPES.map((scope) => (
+            <ManualCollect
+              key={scope}
+              scope={scope}
+              run={run}
+              disabled={archived || blockers?.index !== null || !(scope === "author" ? hasBloggers : hasKeywords)}
+            />
+          ))}
+        </div>
+      </SubSection>
+
+      <SubSection
+        divided
+        title="自有平台采集"
+        description="为已通过登录检查的自有账号采集粉丝与作品快照；结果在「数据」页查看。"
+      >
+        <PlatformCollectionGrid
+          platforms={platforms}
+          busy={platformBusy}
+          archived={archived}
+          onRefresh={onRefreshPlatforms ?? (() => {})}
+          onConnect={onConnect}
+        />
+      </SubSection>
     </div>
-    {!!scopes.length && <div className="space-y-2 border-t border-line pt-4">
-      <h3 className="text-base font-semibold">创作后台</h3>
-      <div className={grid}>
-        {scopes.map(scope => <div className="space-y-2" key={scope}>
-          <ManualCollect scope={scope} run={run} disabled={archived || blockers?.[scope] !== null} />
-          {blocked(scope)}
-        </div>)}
-      </div>
-    </div>}
-  </div>;
+  );
 }

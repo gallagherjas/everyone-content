@@ -6,7 +6,7 @@
 everyone-content/
 ├── frontend/                 React 工作台，使用 Vite 构建
 │   ├── src/                   应用入口、账号管理、API 请求与全局样式
-│   │   ├── pages/             数据、指数、博主、采集、帐号五个页面
+│   │   ├── pages/             数据、发布、指数、博主、采集、帐号页面
 │   │   └── components/        画像编辑、采集设置、页面缓存和共用组件
 │   ├── public/                品牌与静态资源
 │   └── dist/                  构建生成的前端产物
@@ -20,6 +20,7 @@ everyone-content/
 ├── video-analysis/           视频截图工具，独立于采集流程
 ├── lib/                      账号、画像版本、数据库连接、作品与定时调度
 ├── db/                       SQLite 表结构和迁移
+├── vendor/maitian/            带来源版本记录的采集器、Chrome 驱动和发布适配器
 ├── skills/                   Agent 执行的业务流程
 ├── .agents/
 │   └── skills/                供 Agent 发现的同步副本
@@ -53,11 +54,25 @@ everyone-content/
 
 每日用量和可配置上限使用来源与平台帐号 ID。尚待识别时按凭证文件版本记账，识别后归入平台帐号。请求预留时写入额度归属，后续换号仍保留原归属。旧库只回填当日且现有凭证文件在请求前已存在的记录，每轮次数和请求间隔继续按来源控制。[额度实现](../collector/core/budget.ts) · [数据库迁移](../db/migrate.ts)
 
-原始响应与解析数据压缩保存于 `runtime/collection/objects/`，SQLite 记录文件路径和 SHA256，并保存作品、作者、话题及指标观测。采集时间、来源有效日期和统计窗口分别记录。未知指标保留 `null`，平台 ID 以字符串保存。数据库时间以 UTC 空格格式存储，界面按北京时间显示。
+指数采集的原始响应与解析数据压缩保存于 `runtime/collection/objects/`，SQLite 记录文件路径和 SHA256，并保存作品、作者、话题及指标观测。采集时间、来源有效日期和统计窗口分别记录。未知指标保留 `null`，平台 ID 以字符串保存。数据库时间以 UTC 空格格式存储，界面按北京时间显示。
 
 话题榜和视频榜分别读取满足当前关键词的最新完整有效期。达人由同一期入选视频按作者汇总，近 30 天指数之和为总体，总体除以视频数为平均。博主走达友域（`author_*` 任务），作品按抖音 itemId 与关键词域合并为同一作品，官方标记与精确发布时间跨域共享。服务从博主登记和任务状态推导待处理项，在登记、连接恢复、采集结束和周期检查时继续派发。[有效期投影](../collector/core/projection.ts) · [结果生成](../collector/core/discovery.ts) · [博主链路](../collector/core/bloggers.ts)
 
 工作台提醒由 `GET /api/notices` 按账号从运行态计算。顶栏铃铛在鼠标悬停、触屏点击或键盘激活时展开，显示登录失效、来源暂停、任务停用和最近一轮失败或部分失败，轮询及采集状态刷新时更新。前端用近 30 天入库的博主作品计算未读数，浏览器按账号保存每位博主的已读水位。打开博主详情会将该博主的水位更新到最新一条。[提醒数据](../lib/notices.ts) · [提醒面板与已读状态](../frontend/src/components/Notices.tsx)
+
+## 自有平台与发布
+
+`lib/platforms.ts` 是前后端共用的平台元数据与能力注册表。`server/platforms.ts` 处理平台连接、作品登记及发布工程；`lib/platform-data.ts` 校验工程和持久化事实；`lib/platform-jobs.ts` 将操作登记到现有 `task_runs`，并在主服务的定时检查中派发任务。
+
+平台任务经 `collector/platform-run.ts` 运行，每个平台使用独立子进程加载适配器，隔离上游模块的全局 Chrome 状态。发布每批最多同时上传两个平台；采集按平台顺序执行。平台进程持有 `platforms` 资源锁，指数继续使用原有 `collection` 锁，两者可独立运行。运行中的平台任务阻止归档或删除所属运营账号。
+
+`platform_connections` 以运营账号、平台关联独立绑定 ID、调试端口和登录身份。生成配置及 Chrome profile 位于 `runtime/platforms/<account_id>/<connection_id>/`。Chrome 调试地址只走本机，连接前校验资料目录中的浏览器标记。可识别时对照平台真实 ID；无法识别时使用本人确认的 ID。更换真实账号不能覆盖已有绑定。已登记浏览器连接的平台不再安排原有 HTTP 总览任务，原始采集历史继续保留。
+
+`platform_followers` 按绑定与北京时间日期保存实测和补齐数据，补齐不覆盖实测。`platform_works` 与 `platform_work_samples` 保存自有作品和累计指标快照，不与指数或博主参考作品混存。完整列表成功后才替换有效作品集合，失败保留上次成功结果。`lib/monitor.ts` 按实际日期读取；已有浏览器绑定读取独立数据，其他来源仍可读原有总览。
+
+`publish_projects` 保存工程目录、不可覆盖的文案快照和可选的开始填写时间；`publish_platform_tasks` 保存每个平台的状态和作品链接。填写完成停在 `awaiting_user`，最终提交由本人完成。失败或中断不自动重新上传，重新上传需要明确核对。排期只在成功派发后消费，跨日错过的填写转为人工处理。取回记录后关联自有作品；视频号关联创作后台记录。第 1/3/7 天指标选取真实发布时间对应时点六小时内最近的实际样本，不插值补造。
+
+上游源码和调整清单集中在 `vendor/maitian/SOURCES.json`。浏览器驱动通过本机 CDP 为原适配器提供 `chrome.*` 接口，不加载另一套工作台服务、账号体系或数据库。平台能力与用户操作见 [README](../README.md#自有账号与发布)，采集 API 见 [collection Skill](../skills/collection/SKILL.md)。
 
 ## 账号隔离与画像版本
 

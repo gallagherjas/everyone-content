@@ -1,0 +1,18 @@
+{
+  "hub": {
+    "repository": "https://github.com/CzzzzzzJ/mdldm-maitian",
+    "commit": "867dd5c33adad216058105a8e106c122c4115b8f",
+    "license": "MIT"
+  },
+  "publisher": {
+    "repository": "https://github.com/CzzzzzzJ/mdldm-maitian-publisher",
+    "commit": "171a30a3b8db7e4539e74f108f3d789a46172dab",
+    "license": "Apache-2.0"
+  },
+  "changes": [
+    "followers.mjs: retain collectors only; persistence uses the host database; preserve unknown daily net values.",
+    "driver.mjs, feishu.mjs, site.mjs: host integration modules.",
+    "chrome-shim.mjs: Linux executable discovery and browser-profile ownership marker.",
+    "publisher/lib/bundle.js: remove author-specific copy and marketing restrictions."
+  ]
+}

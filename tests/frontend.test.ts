@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultSchedules } from '../lib/collection-schedule.ts';
 import { COLLECTION_DAY_MS, collectionDay } from '../lib/time.ts';
+import { PLATFORMS, PLATFORM_IDS } from '../lib/platforms.ts';
 
 // Exercise React with a simulated DOM; no browser or live business API is used.
 test('首个账号由用户创建；页面缓存保留编辑状态，切换账号时隔离且隐藏时停止轮询', async () => {
@@ -70,6 +71,9 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
       accounts.push(structuredClone(data));
     }
     else if (url.pathname === '/api/accounts') data = accounts;
+    else if (url.pathname === '/api/platforms') data = {platforms:PLATFORM_IDS.map(id=>({id,name:PLATFORMS[id].name,enabled:false,status:'missing',error:null,handle:'',expected_id:'',identity_id:null,identity_name:id==='douyin'?'创作后台登录帐号':null,collected_at:null,schedule:{enabled:false,times:['10:00']},capabilities:{works:PLATFORMS[id].listWorks}})),jobs:[]};
+    else if (url.pathname === '/api/platforms/works') data=[];
+    else if (url.pathname === '/api/publishing') data={projects:[],jobs:[]};
     else if (url.pathname === '/api/collection') {
       const keywords = sources.filter(s => s.account === account).map(s => s.name);
       const excluded = accounts.find(a => a.id === account)?.config.index.discovery?.excludeKeywords ?? [];
@@ -239,21 +243,23 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     assert.equal(panel(), undefined);
     await pointer(reminder(), 'pointerover');
     await click('去连接');
-    assert.match(window.document.body.textContent, /连接平台/);
+    assert.match(window.document.body.textContent, /自有平台连接/);
     assert.equal(panel(), undefined);
     const reuseIndex = field('复用其他帐号的抖音指数登录');
-    assert.equal(reuseIndex.previousElementSibling.textContent, '扫码连接');
-    assert.match(reuseIndex.textContent, /测试抖音号 · 账号2/);
-    await act(async () => {
-      reuseIndex.value = '2';
-      reuseIndex.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
+    assert.equal(reuseIndex.parentElement.previousElementSibling.textContent, '扫码连接');
+    await clickField('复用其他帐号的抖音指数登录');
+    const reuseOption = visible('[role="option"]').find(el => el.textContent.includes('测试抖音号 · 账号2'));
+    assert.ok(reuseOption, '缺少可复用的抖音指数帐号选项');
+    await act(async () => { reuseOption.click(); });
     assert.deepEqual(requests.find(r => r.url.pathname === '/api/auth/index/reuse').body, { source_account_id: 2 });
     assert.equal(field('抖音指数登录状态').textContent, '登录帐号：测试抖音号 · 登录已通过采集验证。');
-    assert.equal(field('抖音创作后台登录状态').textContent, '登录帐号：创作后台登录帐号 · 登录已通过采集验证。');
+    assert.ok(visible('p').some(el=>el.textContent.includes('创作后台登录帐号')));
+    for(const id of PLATFORM_IDS)assert.ok(visible('button').some(el=>el.textContent===`登录${PLATFORMS[id].name}`));
+    assert.equal(window.document.querySelectorAll('select,details').length, 0);
     await act(async () => { reminder().click(); });
     await click('查看日志');
     assert.ok(visible('h2').some(el => el.textContent === '采集日志'));
+    assert.ok(visible('[role="tab"]').some(el => el.textContent.includes('平台任务')));
     await act(async () => { reminder().click(); });
     notices.auth = [], notices.issues = [];
     await act(async () => { for (const fire of [...noticeTimers.values()]) fire(); });
@@ -261,6 +267,9 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     assert.ok(!reminder().querySelector('.bg-danger'));
     await act(async () => { window.document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); });
     assert.equal(panel(), undefined);
+    // 数据页不再重复放置「平台连接」，只保留账号总览与自有作品。
+    await navigate('数据');
+    assert.deepEqual(visible('aside button').map(el => el.textContent.trim()), ['账号总览', '自有作品']);
     // 博主红点：首见静默记水位，新作品计未读，点开该博主即已读并落水位
     bloggers.push({ id: 1, kind: 'blogger', userId: 'u1', name: '甲', status: 'ready' });
     notices.bloggers = [{ id: 1, name: '甲', latest: '2026-11-14 07:00:00', items: [] }];
@@ -272,15 +281,14 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     await navigate('博主1'); // 进入博主页默认选中甲，即视为已读
     assert.equal(window.localStorage.getItem('everyone-content-blogger-seen-1'), JSON.stringify({ 1: '2026-11-14 08:00:00' }));
     assert.equal(navTab('博主').textContent, '博主');
-    const workSort = field('博主作品排序');
     const workTitles = () => visible('a[href*="douyin.com/video/"]').map(el => el.textContent);
-    assert.equal(workSort.selectedOptions[0].textContent, '按时间');
+    assert.equal(field('博主作品排序').textContent.trim(), '按时间');
     assert.deepEqual(workTitles(), ['最新作品', '高赞作品']);
-    for (const [value, titles] of [['likes', ['高赞作品', '最新作品']], ['time', ['最新作品', '高赞作品']]]) {
-      await act(async () => {
-        workSort.value = value;
-        workSort.dispatchEvent(new window.Event('change', { bubbles: true }));
-      });
+    for (const [label, titles] of [['按点赞', ['高赞作品', '最新作品']], ['按时间', ['最新作品', '高赞作品']]]) {
+      await clickField('博主作品排序');
+      const option = visible('[role="option"]').find(el => el.textContent.trim() === label);
+      assert.ok(option, `Missing sort option: ${label}`);
+      await act(async () => { option.click(); });
       assert.deepEqual(workTitles(), titles);
     }
     await navigate('采集'); await click('总览');
@@ -291,7 +299,7 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     assert.ok(shows('上次成功 2026-11-15 04:00:00'));
     assert.ok(shows('未到时间'));
     assert.ok(shows('本日已采'));
-    assert.ok(visible('p').some(el => el.textContent.includes('平台提示未登录')));
+    assert.ok(visible('div,p').some(el => el.textContent.includes('平台提示未登录')));
     assert.equal(field('队列筛选'), undefined);
     assert.ok(shows('共 4 项 · 待执行 1 项'));
     assert.ok(shows('待执行'));
@@ -302,19 +310,21 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
       assert.ok(field(`手动采集${label}`));
       assert.equal(field(`${label}每轮请求上限`), undefined);
     }
+    assert.ok(visible('h3').some(el => el.textContent === '自有平台采集'));
     assert.equal(visible('[role="switch"]').length, 0);
     await click('定时');
-    const indexSchedules = visible('h3').find(el => el.textContent === '抖音指数采集')?.parentElement;
-    const platformSchedules = visible('h3').find(el => el.textContent === '创作后台')?.parentElement;
+    const indexSchedules = visible('h3').find(el => el.textContent === '抖音指数采集')?.closest('div.space-y-3');
     assert.ok(indexSchedules?.contains(field('抖音指数每日采集次数上限')));
-    assert.ok(platformSchedules?.contains(field('小红书创作服务每轮请求上限')));
+    assert.equal(field('小红书创作服务每轮请求上限'),undefined);
+    assert.ok(visible('h3').some(el => el.textContent === '自有平台定时'));
+    assert.ok(field('B站运行时间'));
     for (const label of ['话题榜', '视频榜', '博主追踪']) {
       assert.equal(field(`手动采集${label}`), undefined);
       assert.ok(indexSchedules.contains(field(`${label}每轮请求上限`)));
       await act(async () => {
         const toggle = visible('[role="switch"]').find(el => el.parentElement.textContent === `${label}定时`);
         assert.ok(toggle);
-        const row = field(`${label}每轮请求上限`).closest('div.rounded-xl');
+        const row = field(`${label}每轮请求上限`).closest('div.surface-row');
         assert.ok(row.contains(toggle));
         assert.ok(row.contains(field(`${label}运行时间`)));
         toggle.click();
@@ -371,6 +381,16 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     assert.ok(visible('span').some(el => el.textContent === '账号快照'));
     await clickField('重试账号快照记录 2');
     assert.ok(requests.some(r => r.url.pathname === '/api/collection/records/2/retry' && r.method === 'POST'));
+    // 自有作品与发布页均使用全局自定义组件，不含原生 select / details / datetime-local / time 控件
+    await navigate('数据'); await click('自有作品');
+    await click('登记作品');
+    assert.ok(field('作品平台'));
+    assert.ok(field('筛选作品平台'));
+    await navigate('发布');
+    assert.deepEqual(visible('aside button').map(el => el.textContent.trim()), ['发布工程', '登记工程']);
+    await click('登记工程');
+    assert.ok(field('开始填写时间（北京时间）'));
+    assert.equal(window.document.querySelectorAll('select,details,input[type="time"],input[type="datetime-local"]').length, 0);
 
     const reopen = async saved => {
       await act(async () => { root.unmount(); });

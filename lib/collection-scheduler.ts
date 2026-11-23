@@ -6,6 +6,8 @@ import { hasPendingBloggerWork } from '../collector/core/bloggers.ts';
 import { collectionDay } from './time.ts';
 import { credentialBinding } from '../collector/core/settings.ts';
 import { credentialBudgetKey, dailyBudget } from '../collector/core/budget.ts';
+import { connection } from './platform-data.ts';
+import type { Platform } from './platforms.ts';
 
 export interface CollectionLaunch { only?: string; scheduled?: boolean; limit?: number; retryTask?: string }
 
@@ -29,6 +31,7 @@ export function runScheduledCollection(
   const due = listAccounts(db).filter(account => account.status === 'active').flatMap(account =>
     SCHEDULE_SCOPES.flatMap(scope => {
       const provider = providerForScope(scope);
+      if(provider!=='index' && connection(db,account.id,provider as Platform))return [];
       const schedule = account.config.schedules[scope];
       const slot = latestScheduleSlot(schedule, now);
       if (!slot || db.prepare('SELECT 1 FROM collection_schedule_runs WHERE account_id=? AND provider=? AND scheduled_at=?').get(account.id, scope, slot)

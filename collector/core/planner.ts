@@ -5,6 +5,8 @@ import { normalize,count } from './discovery.ts';
 import { projectBloggers } from './bloggers.ts';
 import { indexEffectiveVersion } from '../sources/douyin-index/protocol.ts';
 import { collectionDay } from '../../lib/time.ts';
+import { connection } from '../../lib/platform-data.ts';
+import type { Platform } from '../../lib/platforms.ts';
 
 export interface PlanOptions { accountIds?: number[]; scheduled?: boolean; only?: string; now?: number }
 export function collectionAccounts(db: DatabaseSync,{accountIds,scheduled=false,only}:PlanOptions={}): any[] {
@@ -79,6 +81,7 @@ export function planCollection(store: CollectionStore,options: PlanOptions={}): 
       }
       // 创作后台快照:各平台独立凭证,登记了哪个平台就排哪个,每天一次账号级快照。
       for(const provider of ['douyin','xhs','bili']) {
+        if(connection(db,a.id,provider as Platform))continue;
         const platform=db.prepare('SELECT * FROM collection_credentials WHERE account_id=? AND provider=?').get(a.id,provider) as any;
         if(platform)store.queue(provider,platform.scope,{type:'account_snapshot'},[a],{priority:50});
       }

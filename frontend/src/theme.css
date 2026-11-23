@@ -3,69 +3,92 @@
 @theme {
   --color-canvas: #f8fafc; /* 页面底,冷白 */
   --color-card: #ffffff; /* 卡片面 */
-  --color-line: #e8e8ec; /* 发丝线,常配 /60–/70 透明度 */
+  --color-line: #e4e6ec; /* 发丝线,常配 /70 透明度 */
   --color-ink: #17191e;
-  --color-muted: #83868e;
-  --color-faint: #b0b3ba;
+  --color-muted: #5f6470; /* 次要文字:白卡与冷白底均满足 >= 4.5:1 对比度 */
+  --color-faint: #8c919c;
   --color-brand: #2f7cf6; /* 品牌蓝:主按钮/链接/选中态 */
   --color-brand-deep: #1e5fc4;
-  --color-up: #16a34a; /* 增长/正向变动,高涨粉徽章与转发数沿用:与品牌色区分的涨跌语义色 */
-  --color-warn: #e64980; /* 提示/提醒:玫红,与 rose 同族 */
+  --color-up: #15803d; /* 增长/正向变动:白卡与浅绿底均保持高可读性 */
+  --color-warn: #d9467a; /* 提示/提醒:玫红,与 rose 同族 */
   --color-danger: #dc2626; /* 错误/删除/确认态 */
-  --color-blue: #2f7cf6; /* 辅助多彩:视频徽章与指标数值分色用 */
-  --color-violet: #7c5cf0;
-  --color-rose: #e64980;
-  --color-yellow: #ca8a04; /* 辅助多彩:评论数用,取深金保证白卡可读 */
-  --shadow-card: 0 1px 2px rgb(23 25 30 / 0.04), 0 8px 24px -16px rgb(23 25 30 / 0.10);
+  --color-blue: #2563eb; /* 辅助多彩:视频徽章与指标数值分色用 */
+  --color-violet: #6d4de6;
+  --color-rose: #d9467a;
+  --color-yellow: #b45309; /* 辅助多彩:评论数用,取深琥珀保证白卡可读 */
+  --shadow-card: 0 1px 2px rgb(23 25 30 / 0.04), 0 8px 24px -16px rgb(23 25 30 / 0.09);
+  --shadow-popover: 0 4px 12px -2px rgb(23 25 30 / 0.08), 0 16px 32px -12px rgb(23 25 30 / 0.14);
   --font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
-/* 页面底:冷白基调,右上浅蓝、左侧浅绿两片柔光,颜色跟随 blue/brand token */
+/* 页面底:冷白基调,右上浅蓝、左侧微光 */
 html {
-  /* 滚动条常驻:内容高度跨节变化时宽度不跳动(轨道透明,无视觉存在) */
   overflow-y: scroll;
   background:
-    radial-gradient(60rem 40rem at 88% -12%, color-mix(in oklab, var(--color-blue) 8%, transparent), transparent 70%),
-    radial-gradient(52rem 36rem at -10% 24%, color-mix(in oklab, var(--color-brand) 9%, transparent), transparent 70%),
+    radial-gradient(60rem 40rem at 88% -12%, color-mix(in oklab, var(--color-blue) 7%, transparent), transparent 70%),
+    radial-gradient(52rem 36rem at -10% 24%, color-mix(in oklab, var(--color-brand) 7%, transparent), transparent 70%),
     var(--color-canvas);
   background-attachment: fixed;
 }
-body { @apply text-ink font-sans antialiased; }
+body {
+  @apply text-ink font-sans antialiased;
+  caret-color: var(--color-brand);
+}
 
 @layer components {
-  .panel { @apply rounded-2xl border border-line/70 bg-card p-5 shadow-card sm:p-6; }
-  /* 标题两级:面板标题 h2 text-xl font-semibold;面板内子区块/列表条目 h3 text-lg font-semibold */
-
-  .field { @apply w-full rounded-xl border border-line bg-card px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-50; }
-  /* 表单纵排:label 包裹的输入框统一与标签文字的间距,不再逐处写 mt */
-  label > .field { @apply mt-2.5; }
-  /* 全站可跳转链接:统一品牌蓝细下划线与悬浮色 */
-  .link { @apply underline decoration-brand/40 underline-offset-4 transition hover:text-brand; }
-  /* 统一下拉箭头:原生 select 与自绘下拉触发器共用同一外观 */
-  select.field, .field-caret {
-    @apply appearance-none pr-9;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2383868e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.7rem center;
+  .panel {
+    @apply rounded-2xl border border-line/80 bg-card p-5 shadow-card sm:p-6;
   }
-  /* 动作按钮统一 rounded-xl 形状(与 ConfirmBtn 一致);导航胶囊页签不在此列 */
-  .btn { @apply rounded-xl border border-line px-4 py-2 text-sm transition hover:border-brand hover:text-brand disabled:opacity-40 disabled:cursor-not-allowed; }
-  /* 主按钮:蓝字+浅蓝底+蓝边框的着色样式,与中性 .btn 区分 */
-  .btn-primary { @apply rounded-xl border border-brand/40 bg-brand/10 px-4 py-2 text-sm text-brand transition hover:border-brand hover:bg-brand/15 disabled:opacity-40 disabled:cursor-not-allowed; }
-  /* 采集进行中的按钮:浅色底,品牌蓝从左侧推进,双层文字用 clip-path 对齐裁切 */
-  .btn-progress { @apply relative min-w-24 cursor-wait overflow-hidden rounded-xl border border-line bg-canvas px-4 py-2 text-sm text-muted; }
+  /* 面板内次级表面:冷白浅底+细边框,不叠阴影(避免卡片嵌套卡片) */
+  .surface-row {
+    @apply rounded-xl border border-line/80 bg-canvas/70 px-4 py-3 transition-colors duration-150;
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink transition-colors duration-150 placeholder:text-faint outline-none hover:border-faint/80 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-canvas/70 disabled:opacity-60;
+  }
+  /* 表单纵排:label 包裹的输入框统一与标签文字的间距 */
+  label > .field { @apply mt-2; }
+
+  /* 全站可跳转链接:统一品牌蓝细下划线与悬浮色 */
+  .link {
+    @apply underline decoration-brand/40 underline-offset-4 transition-colors duration-150 hover:text-brand hover:decoration-brand focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+  }
+
+  /* 动作按钮统一 rounded-xl 形状;导航胶囊页签除外 */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-card px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:border-brand/70 hover:text-brand active:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-line disabled:hover:text-ink;
+  }
+  /* 主按钮:品牌蓝着色样式,与中性 .btn 区分 */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/45 bg-brand/10 px-4 py-2 text-sm font-medium text-brand transition-colors duration-150 hover:border-brand hover:bg-brand/15 active:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-brand/45 disabled:hover:bg-brand/10;
+  }
+  /* 采集进行中的按钮 */
+  .btn-progress {
+    @apply relative min-w-24 cursor-wait overflow-hidden rounded-xl border border-line bg-canvas px-4 py-2 text-sm text-muted;
+  }
   /* 行内小按钮(表格/列表行操作、分页) */
-  .btn-sm { @apply rounded-xl border border-line px-3.5 py-1 text-xs text-muted transition hover:border-brand hover:text-brand disabled:opacity-40 disabled:cursor-not-allowed; }
+  .btn-sm {
+    @apply inline-flex items-center justify-center gap-1 rounded-xl border border-line bg-card px-3.5 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand/70 hover:text-brand active:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-line disabled:hover:text-ink;
+  }
+  /* 行内主按钮:与 .btn-sm 同尺寸、带品牌蓝边框与浅底,确保在卡片行内清晰可识别 */
+  .btn-sm-primary {
+    @apply inline-flex items-center justify-center gap-1 rounded-xl border border-brand/50 bg-brand/10 px-3.5 py-1.5 text-xs font-medium text-brand transition-colors duration-150 hover:border-brand hover:bg-brand/15 active:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-brand/50 disabled:hover:bg-brand/10;
+  }
+
   /* 日志/策略正文等预格式块 */
-  .codebox { @apply overflow-auto rounded-xl border border-line/60 bg-canvas p-4 text-xs leading-6 whitespace-pre-wrap break-words; }
-  /* 数据表格基线:首列左对齐 pl-5,末列 pr-5,数字列由页面自行 text-right */
+  .codebox {
+    @apply overflow-auto rounded-xl border border-line/80 bg-canvas p-4 font-mono text-xs leading-6 text-ink whitespace-pre-wrap break-words;
+  }
+
+  /* 数据表格基线:首列左对齐 pl-5,末列 pr-5,数字列右对齐 */
   .tbl { @apply w-full text-sm; }
-  .tbl thead tr { @apply border-b border-line text-[12px] tracking-wide text-muted; }
-  .tbl th { @apply px-3 py-3 text-right font-normal; }
+  .tbl thead tr { @apply border-b border-line bg-canvas/60 text-xs tracking-wide text-muted; }
+  .tbl th { @apply px-3 py-3 text-right font-medium; }
   .tbl th:first-child { @apply pl-5 text-left; }
   .tbl th:last-child { @apply pr-5; }
-  .tbl tbody tr { @apply border-b border-line/60 transition last:border-0 hover:bg-canvas/60; }
-  .tbl tbody td { @apply px-3 py-3; }
+  .tbl tbody tr { @apply border-b border-line/60 transition-colors duration-150 last:border-0 hover:bg-canvas/70; }
+  .tbl tbody td { @apply px-3 py-3 align-middle; }
   .tbl td:first-child { @apply pl-5; }
   .tbl td:last-child { @apply pr-5; }
 }
@@ -74,5 +97,6 @@ body { @apply text-ink font-sans antialiased; }
 
 /* 细滚动条 */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #d4d4da; border-radius: 8px; }
+::-webkit-scrollbar-thumb { background: #d0d3dc; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #b4b9c6; }
 ::-webkit-scrollbar-track { background: transparent; }

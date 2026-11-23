@@ -1,9 +1,10 @@
 import { COLLECTION_PROVIDER_NAMES, type ScheduleScope } from "../../lib/collection-schedule";
 import type { BloggerSearchState, BloggerSearchStatus } from "../../collector/core/bloggers";
 import { formatTime } from "../../lib/time";
+import { PLATFORMS, PLATFORM_IDS } from '../../lib/platforms';
 
 /** 采集域共用文案：采集页(任务/次数上限)与设置·采集记录共用 */
-export const names: Record<string, string> = COLLECTION_PROVIDER_NAMES;
+export const names: Record<string, string> = {...COLLECTION_PROVIDER_NAMES,...Object.fromEntries(PLATFORM_IDS.map(id=>[id,PLATFORMS[id].name]))};
 export const collectionNames: Record<ScheduleScope, string> = {
   topic_rank: "话题榜", video_rank: "视频榜", author: "博主追踪",
   index: names.index, douyin: names.douyin, xhs: names.xhs, bili: names.bili,
