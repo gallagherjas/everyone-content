@@ -61,7 +61,7 @@ Each account is an independent local workspace for content operations, with a na
 
 ## Owned accounts and publishing
 
-Install Google Chrome locally. In Collect → Connections, open the platform login, sign in in the dedicated Chrome window, and check the login. Each workspace and platform has its own browser profile. Enter and confirm the platform ID when it cannot be detected automatically. Save the X username in each platform's account settings.
+Install Google Chrome locally. In Collect → Connections, open the platform login, sign in in the dedicated Chrome window, and check the login. Each workspace and platform has its own browser profile. WeChat Channels confirms login through its creator dashboard; its platform ID is optional. Other platforms require a confirmed ID when automatic detection is unavailable. Save the X username in each platform's account settings.
 
 | Capability | Coverage |
 |---|---|

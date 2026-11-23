@@ -74,6 +74,7 @@ test('平台采集按成功时间和北京时间自然日限制频率',()=>{
     const c=configureConnection(db,a.id,'x');
     c.collected_at=new Date(now).toISOString().slice(0,19).replace('T',' ');
     assert.match(collectionBlock(db,c,now+1000)!,/一小时/);
+    c.error='作品采集失败';assert.equal(collectionBlock(db,c,now+1000),null);c.error=null;
     c.collected_at=null;
     for(let i=0;i<10;i++)db.prepare('INSERT INTO platform_collection_attempts VALUES(?,?)').run(c.connection_id,now+i);
     assert.match(collectionBlock(db,c,now+100)!,/今日/);

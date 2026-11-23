@@ -162,7 +162,7 @@ export function PlatformCollectionGrid({
         {platforms.map((p) => {
           const ready = p.status === "verified" && p.enabled;
           const metaParts = [
-            p.identity_name || "尚未绑定帐号",
+            p.identity_name || (p.status === 'verified' ? '登录已确认，平台帐号标识暂未读取' : '尚未绑定帐号'),
             p.collected_at ? `最近采集 ${fmtTime(p.collected_at)}` : "尚未采集",
           ];
           return (
@@ -278,7 +278,7 @@ function ConnectionRow({
             {!value.enabled && value.status !== "missing" && <Badge tone="gray">已停用</Badge>}
           </div>
           <p className="mt-1.5 text-xs leading-5 text-muted">
-            {value.identity_name || "尚未绑定平台帐号"}
+            {value.identity_name || (value.status === 'verified' ? '登录已确认，平台帐号标识暂未读取' : '尚未绑定平台帐号')}
             {value.identity_id && <span className="ml-1.5 font-mono text-[11px]">({value.identity_id})</span>}
           </p>
           <p className="mt-0.5 text-xs text-faint">
@@ -312,7 +312,7 @@ function ConnectionRow({
             />
           </label>
           <label className="block text-xs font-medium text-muted">
-            平台 ID
+            平台 ID{!PLATFORMS[value.id].identityRequired ? '（可选）' : ''}
             <input
               className="field"
               aria-label={`${value.name}平台 ID`}
@@ -320,7 +320,7 @@ function ConnectionRow({
               maxLength={120}
               disabled={locked}
               onChange={(e) => setExpected(e.target.value)}
-              placeholder="自动识别失败时填写并核对"
+              placeholder={PLATFORMS[value.id].identityRequired ? '自动识别失败时填写并核对' : '可选，登录检查无需填写'}
             />
           </label>
         </div>

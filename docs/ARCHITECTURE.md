@@ -66,9 +66,9 @@ everyone-content/
 
 平台任务经 `collector/platform-run.ts` 运行，每个平台使用独立子进程加载适配器，隔离上游模块的全局 Chrome 状态。发布每批最多同时上传两个平台；采集按平台顺序执行。平台进程持有 `platforms` 资源锁，指数继续使用原有 `collection` 锁，两者可独立运行。运行中的平台任务阻止归档或删除所属运营账号。
 
-`platform_connections` 以运营账号、平台关联独立绑定 ID、调试端口和登录身份。生成配置及 Chrome profile 位于 `runtime/platforms/<account_id>/<connection_id>/`。Chrome 调试地址只走本机，连接前校验资料目录中的浏览器标记。可识别时对照平台真实 ID；无法识别时使用本人确认的 ID。更换真实账号不能覆盖已有绑定。已登记浏览器连接的平台不再安排原有 HTTP 总览任务，原始采集历史继续保留。
+`platform_connections` 以运营账号、平台关联独立绑定 ID、调试端口和登录身份。生成配置及 Chrome profile 位于 `runtime/platforms/<account_id>/<connection_id>/`。Chrome 调试地址只走本机，连接前校验资料目录中的浏览器标记。`collector/platform-verification.ts` 分别核对后台可用性和账号身份，ID 是否必填由平台注册表声明，未知身份保持为空。已识别时对照平台 ID；只有明确的未登录结果才标记过期，身份缺失或不一致提示待检查。更换真实账号不能覆盖已有绑定。已登记浏览器连接的平台不再安排原有 HTTP 总览任务，原始采集历史继续保留。
 
-`platform_followers` 按绑定与北京时间日期保存实测和补齐数据，补齐不覆盖实测。`platform_works` 与 `platform_work_samples` 保存自有作品和累计指标快照，不与指数或博主参考作品混存。完整列表成功后才替换有效作品集合，失败保留上次成功结果。`lib/monitor.ts` 按实际日期读取；已有浏览器绑定读取独立数据，其他来源仍可读原有总览。
+`platform_followers` 按绑定与北京时间日期保存实测和补齐数据，补齐不覆盖实测。`platform_works` 与 `platform_work_samples` 保存自有作品和累计指标快照，不与指数或博主参考作品混存。完整列表成功后才替换有效作品集合，失败保留上次成功结果。抖音同时支持翻页和滚动列表，终点未确认时只补充已读作品。部分数据成功的轮次显示 `partial`，失败项保留具体原因并可在每日限额内重试。`lib/monitor.ts` 按实际日期读取；已有浏览器绑定读取独立数据，其他来源仍可读原有总览。
 
 `publish_projects` 保存工程目录、不可覆盖的文案快照和可选的开始填写时间；`publish_platform_tasks` 保存每个平台的状态和作品链接。填写完成停在 `awaiting_user`，最终提交由本人完成。失败或中断不自动重新上传，重新上传需要明确核对。排期只在成功派发后消费，跨日错过的填写转为人工处理。取回记录后关联自有作品；视频号关联创作后台记录。第 1/3/7 天指标选取真实发布时间对应时点六小时内最近的实际样本，不插值补造。
 

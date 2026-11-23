@@ -48,7 +48,7 @@ export function platformConnections(db: DatabaseSync, accountId: number) {
 }
 export function collectionBlock(db:DatabaseSync,conn:PlatformConnection,now=Date.now()):string|null {
   const last=conn.collected_at ? Date.parse(conn.collected_at.replace(' ','T')+'Z') : 0;
-  if(last && now-last<PLATFORM_COLLECTION_POLICY.intervalMs)return '距离上次成功采集未满一小时，已有快照可继续查看';
+  if(!conn.error && last && now-last<PLATFORM_COLLECTION_POLICY.intervalMs)return '距离上次成功采集未满一小时，已有快照可继续查看';
   const count=Number(db.prepare('SELECT COUNT(*) n FROM platform_collection_attempts WHERE connection_id=? AND started_at>=?').get(conn.connection_id,collectionDayStart(now))?.n);
   return count>=PLATFORM_COLLECTION_POLICY.dailyRounds?'今日平台采集轮次已达上限，明日北京时间零点恢复':null;
 }

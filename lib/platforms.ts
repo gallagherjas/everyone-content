@@ -1,12 +1,12 @@
 // 平台元数据供服务端和前端共用；新增平台先登记能力，再接对应适配器。
 export const PLATFORMS = {
-  bili: { name: 'B站', engine: 'bilibili', color: '#00a1d6', login: 'https://member.bilibili.com/platform/home', hosts: ['bilibili.com'], listWorks: true },
-  douyin: { name: '抖音', engine: 'douyin', color: '#17191e', login: 'https://creator.douyin.com/', hosts: ['douyin.com'], listWorks: true },
-  xhs: { name: '小红书', engine: 'xhs', color: '#ff2442', login: 'https://creator.xiaohongshu.com/', hosts: ['xiaohongshu.com', 'xhslink.com'], listWorks: true },
-  channels: { name: '视频号', engine: 'channels', color: '#14a86c', login: 'https://channels.weixin.qq.com/', hosts: ['channels.weixin.qq.com', 'weixin.qq.com'], listWorks: false },
-  youtube: { name: 'YouTube', engine: 'youtube', color: '#e52323', login: 'https://studio.youtube.com/', hosts: ['youtube.com', 'youtu.be'], listWorks: false },
-  x: { name: 'X', engine: 'x', color: '#555b66', login: 'https://x.com/home', hosts: ['x.com', 'twitter.com'], listWorks: false },
-  instagram: { name: 'Instagram', engine: 'instagram', color: '#ba437d', login: 'https://www.instagram.com/', hosts: ['instagram.com'], listWorks: false },
+  bili: { name: 'B站', engine: 'bilibili', color: '#00a1d6', login: 'https://member.bilibili.com/platform/home', hosts: ['bilibili.com'], listWorks: true, identityRequired: true },
+  douyin: { name: '抖音', engine: 'douyin', color: '#17191e', login: 'https://creator.douyin.com/', hosts: ['douyin.com'], listWorks: true, identityRequired: true },
+  xhs: { name: '小红书', engine: 'xhs', color: '#ff2442', login: 'https://creator.xiaohongshu.com/', hosts: ['xiaohongshu.com', 'xhslink.com'], listWorks: true, identityRequired: true },
+  channels: { name: '视频号', engine: 'channels', color: '#14a86c', login: 'https://channels.weixin.qq.com/', hosts: ['channels.weixin.qq.com', 'weixin.qq.com'], listWorks: false, identityRequired: false },
+  youtube: { name: 'YouTube', engine: 'youtube', color: '#e52323', login: 'https://studio.youtube.com/', hosts: ['youtube.com', 'youtu.be'], listWorks: false, identityRequired: true },
+  x: { name: 'X', engine: 'x', color: '#555b66', login: 'https://x.com/home', hosts: ['x.com', 'twitter.com'], listWorks: false, identityRequired: true },
+  instagram: { name: 'Instagram', engine: 'instagram', color: '#ba437d', login: 'https://www.instagram.com/', hosts: ['instagram.com'], listWorks: false, identityRequired: true },
 } as const;
 export type Platform = keyof typeof PLATFORMS;
 export const PLATFORM_IDS = Object.keys(PLATFORMS) as Platform[];

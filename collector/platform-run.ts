@@ -22,7 +22,7 @@ try {
     ? db.prepare('SELECT provider FROM publish_platform_tasks WHERE project_id=?').all(p.id).map(r=>r.provider as Platform)
     : PLATFORM_IDS.filter(id=>connection(db,accountId,id)?.enabled));
   if(!platforms.length)throw new Error('没有可运行的平台');
-  let completed=0,failed=0;
+  let completed=0,partial=0,failed=0;
   const runOne=async(provider:Platform)=>{
     if(stopped)return;
     const conn=connection(db,accountId,provider);
@@ -41,14 +41,14 @@ try {
       child.once('error',()=>{children.delete(child);clearTimeout(timeout);resolve(1);});
       child.once('close',code=>{children.delete(child);clearTimeout(timeout);resolve(code ?? 1);});
     });
-    if(code===0)completed++;else failed++;
-    if(runId)db.prepare('UPDATE task_runs SET progress=? WHERE id=? AND account_id=?').run(Math.round((completed+failed)*100/platforms.length),runId,accountId);
+    if(code===0)completed++;else if(code===2)partial++;else failed++;
+    if(runId)db.prepare('UPDATE task_runs SET progress=? WHERE id=? AND account_id=?').run(Math.round((completed+partial+failed)*100/platforms.length),runId,accountId);
   };
   const width=job.action==='fill'?2:1;
   for(let i=0;i<platforms.length&&!stopped;i+=width)await Promise.all(platforms.slice(i,i+width).map(runOne));
-  const status=stopped?'interrupted':failed?(completed?'partial':'failed'):'done';
+  const status=stopped?'interrupted':failed||partial?(completed||partial?'partial':'failed'):'done';
   if(runId)db.prepare("UPDATE task_runs SET status=?,finished_at=datetime('now') WHERE id=? AND account_id=?").run(status,runId,accountId);
-  if(stopped || failed)process.exitCode=1;
+  if(stopped || failed || partial)process.exitCode=1;
 }catch(error){console.error(error instanceof Error?error.message:'平台任务失败');process.exitCode=1;}
 finally {
   if(job.action==='fill' && job.projectId)db.prepare("UPDATE publish_platform_tasks SET status='interrupted',detail='任务已中断，请核对浏览器页面后继续',updated_at=datetime('now') WHERE project_id=? AND status='running'").run(job.projectId);

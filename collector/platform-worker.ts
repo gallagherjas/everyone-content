@@ -5,6 +5,7 @@ import { ROOT } from '../lib/strategies.ts';
 import { activeAccount } from '../lib/accounts.ts';
 import { PLATFORMS, type Platform } from '../lib/platforms.ts';
 import { connection, project, ownedWorks, saveWorks, saveFollowers, normalizeWork, validateBundle, collectionBlock } from '../lib/platform-data.ts';
+import { verifyPlatformLogin, PlatformVerificationError } from './platform-verification.ts';
 
 const db=openDb(),accountId=Number(process.argv[2]),provider=process.argv[3] as Platform,action=process.argv[4],projectId=process.argv[5];
 activeAccount(db,accountId);
@@ -31,15 +32,9 @@ async function identify():Promise<{id:string;name?:string}|null> {
   return driver.withTab(spec.login,(tab:number)=>driver.evaluate(tab,script));
 }
 async function verify() {
-  const check=(await pub.preflight([spec.engine],{keepTabs:false}))[spec.engine];
-  if(!check?.ok)throw new Error(check?.reason || '无法检查登录状态');
-  const identity=await identify();
-  const id=identity?.id || conn!.expected_id;
-  if(!id)throw new Error('登录页面可用，但未识别平台帐号。请在连接设置填写平台 ID 并确认专用浏览器中的帐号');
-  const equal=(a:string,b:string)=>['x','instagram'].includes(provider)?a.toLowerCase()===b.toLowerCase():a===b;
-  if(conn!.identity_id && !equal(conn!.identity_id,id) || conn!.expected_id && !equal(conn!.expected_id,id) || ['x','instagram'].includes(provider) && conn!.handle && identity && !equal(conn!.handle,id))throw new Error('登录帐号与已绑定的平台 ID 不一致，请切回原帐号');
-  db.prepare("UPDATE platform_connections SET identity_id=?,identity_name=?,handle=CASE WHEN handle='' AND provider IN ('x','instagram') THEN ? ELSE handle END,status='verified',error=NULL,checked_at=datetime('now') WHERE connection_id=?").run(id,identity?.name ?? id,id,conn!.connection_id);
-  console.log(`登录检查通过：${identity?.name || id}${identity?'':'（平台 ID 由你确认）'}`);
+  const result=await verifyPlatformLogin(conn!,async()=>(await pub.preflight([spec.engine],{keepTabs:false}))[spec.engine] || {ok:false},identify);
+  db.prepare("UPDATE platform_connections SET identity_id=COALESCE(?,identity_id),identity_name=COALESCE(?,identity_name),handle=CASE WHEN handle='' AND provider IN ('x','instagram') THEN COALESCE(?,'') ELSE handle END,status='verified',error=NULL,checked_at=datetime('now') WHERE connection_id=?").run(result.id,result.name,result.id,conn!.connection_id);
+  console.log(result.id ? `登录检查通过：${result.name}${result.identified?'':'（平台 ID 由你确认）'}` : `${spec.name}登录检查通过，平台账号标识暂未读取，使用当前专用浏览器连接。`);
 }
 try {
   if(action==='login') {
@@ -52,22 +47,26 @@ try {
       const blocked=collectionBlock(db,conn);
       if(blocked)throw new Error(blocked);
       db.prepare('INSERT INTO platform_collection_attempts VALUES(?,?)').run(conn.connection_id,Date.now());
-      let failures=0,success=0;
+      let success=0;
+      const errors:string[]=[];
       try {
         const {followerCollectors}=await moduleAt('followers.mjs');
         const result=await followerCollectors[spec.engine]();
         if(!result)throw new Error('未读到粉丝数据');
         saveFollowers(db,conn,result);success++;console.log('粉丝数据已保存');
-      }catch(error){failures++;console.error('粉丝采集：'+(error as Error).message);}
+      }catch(error){const message='粉丝采集：'+(error as Error).message;errors.push(message);console.error(message);}
       if(spec.listWorks) {
         try {
           const files={bili:['account-bilibili.mjs','collectBilibiliVideos'],douyin:['account-douyin.mjs','collectDouyinVideos'],xhs:['account-xhs.mjs','collectXhsVideos']} as const;
           const [file,name]=files[provider as keyof typeof files];
-          const rows=await (await moduleAt(file))[name]();
+          const result=await (await moduleAt(file))[name]();
+          const rows=Array.isArray(result)?result:result.rows;
+          const complete=Array.isArray(result)||result.complete;
           const after=await identify();
           if(!after || after.id!==(conn.identity_id || conn.expected_id || db.prepare('SELECT identity_id FROM platform_connections WHERE connection_id=?').get(conn.connection_id)?.identity_id))throw new Error('采集过程中平台帐号发生变化');
-          saveWorks(db,conn,rows,true);success++;console.log(`已保存 ${rows.length} 条作品及指标`);
-        }catch(error){failures++;console.error('作品采集：'+(error as Error).message);}
+          saveWorks(db,conn,rows,complete);success++;console.log(`已保存 ${rows.length} 条作品及指标`);
+          if(!complete){errors.push(result.note);console.log(result.note);}
+        }catch(error){const message='作品采集：'+(error as Error).message;errors.push(message);console.error(message);}
       } else {
         const {collectors}=await moduleAt('metrics.mjs');
         for(const work of ownedWorks(db,accountId).filter(w=>w.provider===provider)) {
@@ -79,12 +78,12 @@ try {
             const metrics=await collectors[spec.engine]({url:work.url,p:copy});
             if(!metrics || !['views','likes','comments','favorites','shares'].some(k=>metrics[k]!=null))throw new Error('未读到作品指标');
             saveWorks(db,conn,[{id:String(work.id),title:String(work.title),url:String(work.url),publishedAt:work.publishedAt as string|null,...metrics}]);success++;
-          }catch(error){failures++;console.error(`作品 ${work.id}：${(error as Error).message}`);}
+          }catch(error){const message=`作品 ${work.id}：${(error as Error).message}`;errors.push(message);console.error(message);}
         }
       }
       db.prepare('UPDATE platform_connections SET collected_at=CASE WHEN ? THEN datetime(\'now\') ELSE collected_at END,error=? WHERE connection_id=?')
-        .run(Number(success>0),failures?`${failures} 项未采集成功，请查看任务日志`:null,conn.connection_id);
-      if(failures)process.exitCode=1;
+        .run(Number(success>0),errors.length?errors.join('\n').slice(0,2000):null,conn.connection_id);
+      if(errors.length)process.exitCode=success?2:1;
     } else if(action==='fill' || action==='links') {
       const p=project(db,accountId,projectId),bundle=JSON.parse(p.bundle),data=bundle.platforms[spec.engine];
       if(!data)throw new Error('工程没有此平台的文案');
@@ -119,7 +118,7 @@ try {
   }
 } catch(error) {
   const message=(error as Error).message;
-  db.prepare("UPDATE platform_connections SET error=?,status=CASE WHEN ? THEN 'expired' ELSE status END WHERE connection_id=?").run(message,Number(/没有登录|未登录|登录页/.test(message)),conn.connection_id);
+  db.prepare('UPDATE platform_connections SET error=?,status=COALESCE(?,status) WHERE connection_id=?').run(message,error instanceof PlatformVerificationError?error.status:null,conn.connection_id);
   if(action==='fill')db.prepare("UPDATE publish_platform_tasks SET status=CASE WHEN status='running' THEN 'interrupted' ELSE status END,detail=?,updated_at=datetime('now') WHERE project_id=? AND provider=?").run(message,projectId,provider);
   console.error(message);process.exitCode=1;
 }finally {driver.close();db.close();}

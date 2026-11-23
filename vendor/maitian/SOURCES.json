@@ -10,7 +10,8 @@
     "license": "Apache-2.0"
   },
   "changes": [
-    "followers.mjs: retain collectors only; persistence uses the host database; preserve unknown daily net values.",
+    "followers.mjs: retain collectors only, remove database bootstrap; persistence uses the host database; preserve unknown daily net values.",
+    "account-douyin.mjs: support pagination and scroll lists; preserve discoveries without claiming an unconfirmed complete list.",
     "driver.mjs, feishu.mjs, site.mjs: host integration modules.",
     "chrome-shim.mjs: Linux executable discovery and browser-profile ownership marker.",
     "publisher/lib/bundle.js: remove author-specific copy and marketing restrictions."
