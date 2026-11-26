@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test,after } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync,writeFileSync,mkdirSync,rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { mkdtempSync,writeFileSync,mkdirSync,rmSync,realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 const root=mkdtempSync(join(tmpdir(),'everyone-platforms-'));
 process.env.EVERYONE_CONTENT_DATA_DIR=join(root,'runtime');
@@ -12,14 +12,14 @@ execFileSync('git',['init','-q',root]);
 after(()=>rmSync(root,{recursive:true,force:true}));
 const {migrate}=await import('../db/migrate.ts');
 const {createAccount}=await import('../lib/accounts.ts');
-const {PLATFORM_IDS,PLATFORMS}=await import('../lib/platforms.ts');
-const {configureConnection,platformConnections,connection,saveWorks,ownedWorks,saveFollowers,saveProject,publishProjects,collectionBlock}=await import('../lib/platform-data.ts');
+const {PLATFORM_IDS,PLATFORMS,COVERS,publishFields,publishBundle}=await import('../lib/platforms.ts');
+const {configureConnection,platformConnections,connection,saveWorks,ownedWorks,saveFollowers,saveProject,publishProjects,collectionBlock,listFiles}=await import('../lib/platform-data.ts');
 const {monitorOverview}=await import('../lib/monitor.ts');
 const {schedulePlatforms,platformJobs}=await import('../lib/platform-jobs.ts');
 const {platformApi}=await import('../server/platforms.ts');
 const DAY=86400000,now=Date.UTC(2026,10,23,4);
 function setup(){const db=new DatabaseSync(':memory:');migrate(db,':memory:');db.exec('PRAGMA foreign_keys=ON');const a=createAccount(db,'账号一'),b=createAccount(db,'账号二');return {db,a,b};}
-function bundle(){return {version:1,name:'七平台发布',video:'成片.mp4',covers:{},platforms:{
+function bundle(){return {name:'七平台发布',video:'成片.mp4',covers:{},platforms:{
   bilibili:{title:'视频标题',desc:'简介'},douyin:{title:'视频标题',body:'正文'},xhs:{title:'视频标题',body:'正文'},channels:{shortTitle:'这是视频号短标题',body:'正文'},youtube:{title:'视频标题',desc:'简介'},x:{text:'正文'},instagram:{caption:'正文'},
 }};}
 function directory(){const dir=join(root,String(Math.random()));mkdirSync(dir);writeFileSync(join(dir,'成片.mp4'),Buffer.from([0,0,0,8,102,116,121,112,0,0,0,8,109,111,111,118]));return dir;}
@@ -97,6 +97,34 @@ test('七平台发布工程校验路径和文案，隔离归属并阻止覆盖�
     const bad=directory();writeFileSync(join(bad,'成片.mp4'),Buffer.from([0,0,0,8,109,100,97,116,0,0,0,8,109,111,111,118]));
     await assert.rejects(()=>saveProject(db,b.id,{directory:bad,bundle:draft}),/faststart/);
   }finally{db.close();}
+});
+test('登记表单按平台生成文案快照，字段与封面比例和上游规格一致',async()=>{
+  const {PLATFORMS:SPECS}=await import('../vendor/maitian/publisher/lib/bundle.js');
+  for(const id of PLATFORM_IDS){const {title,body,tags}=publishFields(id);
+    for(const f of [title,body].filter(Boolean))assert.ok(SPECS[PLATFORMS[id].engine].fields[f.key],`${id}.${f.key}`);
+    assert.equal(!!tags,!!(SPECS[PLATFORMS[id].engine].tags || SPECS[PLATFORMS[id].engine].topics),`${id} 标签能力`);
+    for(const ratio of PLATFORMS[id].publish.covers)assert.ok(ratio in COVERS);}
+  assert.deepEqual(publishBundle({video:'成片.mp4',covers:{'4x3':'封面/4x3.png','16x9':''},platforms:['bili','xhs','channels','x','instagram'],
+    copy:{title:'标题',body:'正文',tags:['a','b']},overrides:{xhs:{title:'小红书标题',tags:['c']}}}),{
+    name:'标题',video:'成片.mp4',covers:{'4x3':'封面/4x3.png'},
+    platforms:{bilibili:{title:'标题',desc:'正文',tags:['a','b'],covers:['4x3']},xhs:{title:'小红书标题',body:'正文',topics:['c']},
+      channels:{shortTitle:'标题',body:'正文',topics:['a','b'],covers:['4x3']},x:{text:'正文'},instagram:{caption:'正文',covers:['4x3']}}});
+  assert.deepEqual(publishBundle({video:'成片.mp4',covers:{},platforms:['x'],copy:{title:'',body:'正文',tags:[]},schedule:'2026-12-01T10:00:00.000Z'}),
+    {name:'成片',video:'成片.mp4',schedule:'2026-12-01T10:00:00.000Z',platforms:{x:{text:'正文'}}});
+});
+test('目录浏览按类型列出工程目录内的文件',()=>{
+  const dir=join(root,'浏览');mkdirSync(join(dir,'封面'),{recursive:true});mkdirSync(join(dir,'空目录'));
+  for(const f of ['成片.mp4','字幕.srt','.隐藏.mp4','封面/4x3.png','封面/封面.webp'])writeFileSync(join(dir,f),'');
+  const list=(query:Record<string,string>)=>listFiles(new URLSearchParams(query));
+  const top=list({path:dir});
+  assert.equal(top.path,realpathSync(dir));assert.equal(top.parent,dirname(top.path));assert.deepEqual(top.directories.map(d=>d.name).sort(),['封面','空目录']);assert.deepEqual(top.files,[]);
+  assert.deepEqual(list({path:dir,kind:'video'}).files.map(f=>f.name),['成片.mp4']);
+  assert.deepEqual(list({path:join(dir,'封面'),kind:'image',root:dir}).files.map(f=>f.path),[join('封面','4x3.png')]);
+  assert.equal(list({path:join(dir,'空目录'),kind:'video'}).parent,top.path);
+  assert.throws(()=>list({path:root,kind:'video',root:dir}),/工程目录内/);
+  assert.throws(()=>list({path:dir,kind:'audio'}),/文件类型无效/);
+  assert.throws(()=>list({path:join(dir,'不存在')}),/目录不存在/);
+  assert.equal(list({}).path,realpathSync(homedir()));
 });
 test('定时采集只消费成功派发的时点，忙碌和未验证连接保留待办',()=>{
   const {db,a}=setup();try{

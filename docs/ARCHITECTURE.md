@@ -7,7 +7,7 @@ everyone-content/
 ├── frontend/                 React 工作台，使用 Vite 构建
 │   ├── src/                   应用入口、账号管理、API 请求与全局样式
 │   │   ├── pages/             数据、发布、指数、博主、采集、帐号页面
-│   │   └── components/        画像编辑、采集设置、页面缓存和共用组件
+│   │   └── components/        画像编辑、采集设置、发布登记、页面缓存和共用组件
 │   ├── public/                品牌与静态资源
 │   └── dist/                  构建生成的前端产物
 ├── server/                   Node.js 本地服务，提供 API 和前端产物
@@ -63,6 +63,8 @@ everyone-content/
 ## 自有平台与发布
 
 `lib/platforms.ts` 是前后端共用的平台元数据与能力注册表。`server/platforms.ts` 处理平台连接、作品登记及发布工程；`lib/platform-data.ts` 校验工程和持久化事实；`lib/platform-jobs.ts` 将操作登记到现有 `task_runs`，并在主服务的定时检查中派发任务。
+
+登记表单把通用文案和各平台的单独调整生成为文案快照：平台使用的文案字段和封面比例由注册表声明，字数范围与标签上限取自上游校验规格。工程目录、成片和封面经 `GET /api/files` 浏览本机目录选择，以工程目录内的相对路径登记。[登记表单](../frontend/src/components/PublishForm.tsx) · [目录浏览](../frontend/src/components/FilePicker.tsx)
 
 平台任务经 `collector/platform-run.ts` 运行，每个平台使用独立子进程加载适配器，隔离上游模块的全局 Chrome 状态。发布每批最多同时上传两个平台；采集按平台顺序执行。平台进程持有 `platforms` 资源锁，指数继续使用原有 `collection` 锁，两者可独立运行。运行中的平台任务阻止归档或删除所属运营账号。
 

@@ -1,10 +1,11 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { closeSync, openSync, readdirSync, readSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import { InputError, activeAccount } from './accounts.ts';
-import { PLATFORMS, PLATFORM_IDS, PLATFORM_COLLECTION_POLICY, platformId, type Platform, type PlatformConnection } from './platforms.ts';
+import { FILE_TYPES, PLATFORMS, PLATFORM_IDS, PLATFORM_COLLECTION_POLICY, platformId, type FileKind, type Platform, type PlatformConnection } from './platforms.ts';
 import { collectionDay, collectionDayStart } from './time.ts';
 import { ROOT } from './strategies.ts';
 import { atomic, stamp } from '../collector/core/store.ts';
@@ -167,9 +168,10 @@ export async function validateBundle(directory: string, bundle: any) {
   const mod=await import(pathToFileURL(join(ROOT,'vendor/maitian/publisher/lib/bundle.js')).href);
   return mod.validate({...bundle,platforms:Object.fromEntries(Object.entries(bundle.platforms).map(([id,p])=>[PLATFORMS[platformId(id)!].engine,p]))}) as {errors:string[];warnings:string[]};
 }
+const filePattern=(kind:FileKind)=>new RegExp(`\\.(?:${FILE_TYPES[kind].join('|')})$`,'i');
 // 只读取 MP4 顶层 atom 的头部，大视频不会进入 JS 内存。
 function checkFaststart(file:string) {
-  if(!/\.(mp4|mov|m4v)$/i.test(file))throw new InputError('成片须为 MP4、MOV 或 M4V');
+  if(!filePattern('video').test(file))throw new InputError('成片须为 MP4、MOV 或 M4V');
   const fd=openSync(file,'r'),size=statSync(file).size,header=Buffer.alloc(16);
   try {
     for(let at=0,atoms=0;at+8<=size && atoms<1000;atoms++) {
@@ -186,17 +188,39 @@ function checkFaststart(file:string) {
     throw new InputError('无法识别成片的 MP4/MOV 文件头');
   }finally{closeSync(fd);}
 }
+// 供发布登记表单浏览本机目录。kind 省略时只列子目录；path 省略时从用户主目录开始。文件路径相对于 root，省略 root 时相对于当前目录。
+export function listFiles(query: URLSearchParams) {
+  const kind=query.get('kind') ?? 'directory';
+  if(kind!=='directory' && !Object.hasOwn(FILE_TYPES,kind))throw new InputError('文件类型无效');
+  const target=query.get('path') || homedir(),base=query.get('root');
+  if(![target,base].every(p=>!p || isAbsolute(p)))throw new InputError('请填写绝对路径');
+  let dir:string,root:string|null;
+  try {
+    dir=realpathSync(target);root=base ? realpathSync(base) : null;
+    if(!statSync(dir).isDirectory() || (root && !statSync(root).isDirectory()))throw Error();
+  } catch { throw new InputError('目录不存在或无法访问'); }
+  const within=relative(root ?? dir,dir);
+  if(within.startsWith('..') || isAbsolute(within))throw new InputError('只能浏览工程目录内的文件');
+  let entries: Dirent[];
+  try { entries=readdirSync(dir,{withFileTypes:true}).filter(e=>!e.name.startsWith('.')); } catch { throw new InputError('无法读取该目录，请检查访问权限'); }
+  const info=(e: Dirent) => { try { return statSync(join(dir,e.name)); } catch { return null; } };
+  // 符号链接要读取指向的目标才能区分目录和文件；其余条目沿用 readdir 给出的类型
+  const isDirectory=(e: Dirent) => e.isDirectory() || (e.isSymbolicLink() && !!info(e)?.isDirectory());
+  const order=new Intl.Collator('zh-Hans-CN',{numeric:true}),pattern=kind==='directory' ? null : filePattern(kind as FileKind);
+  const byName=(a: Dirent,b: Dirent) => order.compare(a.name,b.name);
+  return {
+    path:dir,parent:dir===root || dirname(dir)===dir ? null : dirname(dir),
+    directories:entries.filter(isDirectory).sort(byName).map(e=>({name:e.name,path:join(dir,e.name)})),
+    files:(pattern ? entries.filter(e => !isDirectory(e) && pattern.test(e.name)).sort(byName).slice(0,500) : [])
+      .flatMap(e => { const s=info(e);return s?.isFile() ? [{name:e.name,path:relative(root ?? dir,join(dir,e.name)),size:s.size,mtime:s.mtimeMs}] : []; }),
+  };
+}
 export async function saveProject(db: DatabaseSync, accountId: number, input: Record<string,any>) {
   activeAccount(db,accountId);
   if (typeof input.directory!=='string' || !isAbsolute(input.directory)) throw new InputError('请填写发布工程的绝对路径');
   let dir: string;
   try { dir=realpathSync(input.directory); if(!statSync(dir).isDirectory())throw Error(); } catch { throw new InputError('发布工程目录不存在'); }
-  let bundle=input.bundle;
-  if (!bundle) {
-    const file=join(dir,'publish.json');
-    if (!existsSync(file)||statSync(file).size>350000)throw new InputError('目录中缺少 publish.json，或文件过大');
-    try { bundle=JSON.parse(readFileSync(file,'utf8')); } catch { throw new InputError('publish.json 无法解析'); }
-  }
+  const bundle={version:1,...input.bundle};
   const check=await validateBundle(dir,bundle);
   if(check.errors.length)throw new InputError(check.errors.join('\n'));
   const existing=db.prepare('SELECT * FROM publish_projects WHERE account_id=? AND directory=?').get(accountId,dir);

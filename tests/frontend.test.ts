@@ -73,7 +73,10 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     else if (url.pathname === '/api/accounts') data = accounts;
     else if (url.pathname === '/api/platforms') data = {platforms:PLATFORM_IDS.map(id=>({id,name:PLATFORMS[id].name,enabled:false,status:'missing',error:null,handle:'',expected_id:'',identity_id:null,identity_name:id==='douyin'?'创作后台登录帐号':null,collected_at:null,schedule:{enabled:false,times:['10:00']},capabilities:{works:PLATFORMS[id].listWorks}})),jobs:[]};
     else if (url.pathname === '/api/platforms/works') data=[];
-    else if (url.pathname === '/api/publishing') data={projects:[],jobs:[]};
+    else if (url.pathname === '/api/publishing') data=method === 'POST' ? {id:'p1',warnings:[]} : {projects:[],jobs:[]};
+    else if (url.pathname === '/api/files') data=url.searchParams.get('kind') === 'video'
+      ? {path:'/Users/me/proj',parent:null,directories:[],files:[{name:'成片.mp4',path:'成片.mp4',size:2048,mtime:Date.parse('2026-11-20T08:00:00Z')}]}
+      : {path:'/Users/me/proj',parent:null,directories:[],files:[]};
     else if (url.pathname === '/api/collection') {
       const keywords = sources.filter(s => s.account === account).map(s => s.name);
       const excluded = accounts.find(a => a.id === account)?.config.index.discovery?.excludeKeywords ?? [];
@@ -391,6 +394,31 @@ test('首个账号由用户创建；页面缓存保留编辑状态，切换账�
     await click('登记工程');
     assert.ok(field('开始填写时间（北京时间）'));
     assert.equal(window.document.querySelectorAll('select,details,input[type="time"],input[type="datetime-local"]').length, 0);
+    // 登记工程用表单代替手写 JSON：浏览目录、选择成片、勾选平台后提交各平台文案快照
+    assert.equal(field('小红书标题'), undefined);
+    await click('校验并登记');
+    assert.ok(visible('[role="alert"]').some(el => el.textContent.includes('请选择工程目录')));
+    assert.equal(requests.filter(r => r.url.pathname === '/api/publishing' && r.method === 'POST').length, 0);
+    await click('浏览目录'); await click('选择此目录');
+    assert.equal(field('发布工程目录').value, '/Users/me/proj');
+    await click('选择');
+    await act(async () => { [...window.document.querySelectorAll('[role="dialog"] button')].find(el => el.textContent.includes('成片.mp4')).click(); });
+    assert.equal(field('成片视频').textContent, '成片.mp4');
+    assert.equal(window.document.querySelector('[role="dialog"]'), null);
+    await clickField('选择小红书'); await clickField('选择B站');
+    await edit(field('标题'), '视频标题'); await edit(field('简介'), '正文');
+    await click('单独填写'); await edit(field('小红书标题'), '小红书标题');
+    // 文案不满足平台字数要求时拦下提交，并展开该平台
+    await clickField('选择视频号'); await click('校验并登记');
+    assert.ok(visible('[role="alert"]').some(el => el.textContent.includes('视频号标题至少 6 字')) && field('视频号标题'));
+    await clickField('选择视频号');
+    await click('校验并登记');
+    const registered = requests.find(r => r.url.pathname === '/api/publishing' && r.method === 'POST');
+    assert.deepEqual(registered.body, { directory: '/Users/me/proj', auto_fill: false, fill_at: null,
+      bundle: { name: '视频标题', video: '成片.mp4', platforms: {
+        xhs: { title: '小红书标题', body: '正文' }, bilibili: { title: '视频标题', desc: '正文' } } } });
+    assert.ok(visible('span').some(el => el.textContent.includes('发布工程已登记。')));
+    assert.deepEqual(visible('aside button').map(el => el.textContent.trim()), ['发布工程', '登记工程']);
 
     const reopen = async saved => {
       await act(async () => { root.unmount(); });

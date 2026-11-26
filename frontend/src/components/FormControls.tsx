@@ -46,6 +46,25 @@ export function CalendarIcon({ className = "size-3.5" }: { className?: string })
   );
 }
 
+export function FolderIcon({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" className={`${className} shrink-0 text-muted`}>
+      <path d="M2.25 5.5A1.75 1.75 0 0 1 4 3.75h2.4c.4 0 .78.16 1.06.44l.89.89c.28.28.66.44 1.06.44H12a1.75 1.75 0 0 1 1.75 1.75v3.73A1.75 1.75 0 0 1 12 12.75H4a1.75 1.75 0 0 1-1.75-1.75V5.5Z" />
+    </svg>
+  );
+}
+
+export function FileIcon({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" className={`${className} shrink-0 text-muted`}>
+      <path d="M4.25 1.75h5l3.5 3.5v9a.75.75 0 0 1-.75.75H4a.75.75 0 0 1-.75-.75V2.5a.75.75 0 0 1 .75-.75Z" />
+      <path d="M9.25 1.75v3.5h3.5" />
+    </svg>
+  );
+}
+
 export function CloseIcon({ className = "size-3.5" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75"

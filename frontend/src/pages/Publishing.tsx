@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApi, fmtTime, fmtNum } from "../api";
-import { PLATFORMS, type Platform } from "../../../lib/platforms";
+import { COVERS, PLATFORMS, PUBLISH_LABELS, type CoverRatio, type Platform } from "../../../lib/platforms";
 import {
   Badge,
   ConfirmBtn,
-  DateTimeField,
   Disclosure,
   Empty,
   ExternalLinkIcon,
@@ -15,9 +14,9 @@ import {
   PlatformTag,
   SectionHeader,
   StatusBadge,
-  Toggle,
 } from "../components/Common";
 import { Page } from "../components/Layout";
+import PublishForm from "../components/PublishForm";
 import { PlatformJobBanner, type PlatformTask } from "../components/PlatformConnections";
 import { useCachedLoad, usePageVisible, useInvalidatePages } from "../components/PageCache";
 import { Sparkline } from "../components/Sparkline";
@@ -67,10 +66,6 @@ export default function PublishingPage() {
   const [data, setData] = useState<{ projects: Project[]; jobs: PlatformTask[] } | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [directory, setDirectory] = useState("");
-  const [bundle, setBundle] = useState("");
-  const [autoFill, setAutoFill] = useState(false);
-  const [fillAt, setFillAt] = useState("");
   const [saving, setSaving] = useState(false);
   const [stopping, setStopping] = useState(false);
 
@@ -135,37 +130,10 @@ export default function PublishingPage() {
     }
   };
 
-  const register = async (e: FormEvent) => {
-    e.preventDefault();
-    if (autoFill && !fillAt) {
-      setError("开启到时自动填写时，请先选择开始填写时间。");
-      return;
-    }
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      const result = await api<{ warnings: string[] }>("/api/publishing", {
-        method: "POST",
-        body: JSON.stringify({
-          directory,
-          bundle: bundle.trim() ? JSON.parse(bundle) : undefined,
-          auto_fill: autoFill,
-          fill_at: fillAt ? new Date(`${fillAt}:00+08:00`).toISOString() : null,
-        }),
-      });
-      setMessage(["发布工程已登记。", ...result.warnings].join("\n"));
-      setDirectory("");
-      setBundle("");
-      setAutoFill(false);
-      setFillAt("");
-      setSection("projects");
-      load();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setSaving(false);
-    }
+  const registered = (warnings: string[]) => {
+    setMessage(["发布工程已登记。", ...warnings].join("\n"));
+    setSection("projects");
+    load();
   };
 
   const projects = data?.projects ?? [];
@@ -364,10 +332,19 @@ export default function PublishingPage() {
                           )}
 
                           <Disclosure label="文案与处理记录">
-                            <pre className="codebox max-h-64">
-                              {JSON.stringify(p.bundle.platforms[PLATFORMS[task.provider].engine], null, 2)}
-                              {task.detail ? `\n\n${task.detail}` : ""}
-                            </pre>
+                            <dl className="space-y-1 text-xs leading-5">
+                              {Object.entries(p.bundle.platforms[PLATFORMS[task.provider].engine]).map(([key, value]) => (
+                                <div key={key} className="flex gap-3">
+                                  <dt className="w-10 shrink-0 text-muted">{PUBLISH_LABELS[key] ?? key}</dt>
+                                  <dd className="min-w-0 whitespace-pre-wrap break-words">
+                                    {Array.isArray(value)
+                                      ? value.map((item) => (key === "covers" ? COVERS[item as CoverRatio] ?? String(item) : String(item))).join("、")
+                                      : String(value)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                            {task.detail && <pre className="codebox mt-3 max-h-64">{task.detail}</pre>}
                           </Disclosure>
                         </div>
                       );
@@ -382,76 +359,19 @@ export default function PublishingPage() {
           </div>
         )}
 
-        {section === "create" && (
+        <div hidden={section !== "create"}>
           <Panel className="space-y-5">
             <SectionHeader
               title="登记发布工程"
               description="登记成片、封面和各平台文案，通过校验后可立即填写或排期自动填写。最终提交在各平台专用 Chrome 完成。"
             />
-            <form className="space-y-4" onSubmit={register}>
-              <label className="block text-sm font-medium text-ink">
-                工程目录
-                <input
-                  className="field font-mono text-xs"
-                  aria-label="发布工程目录"
-                  required
-                  placeholder="/Users/…/项目/交付/v01"
-                  value={directory}
-                  onChange={(e) => setDirectory(e.target.value)}
-                />
-              </label>
-
-              <label className="block text-sm font-medium text-ink">
-                发布文案 JSON
-                <span className="ml-2 text-xs font-normal text-muted">留空则读取工程目录中的 publish.json</span>
-                <textarea
-                  className="field min-h-44 font-mono text-xs leading-6"
-                  aria-label="发布文案 JSON"
-                  value={bundle}
-                  onChange={(e) => setBundle(e.target.value)}
-                  placeholder={
-                    '{"version":1,"name":"本期标题","video":"成片.mp4","covers":{},"platforms":{"youtube":{"title":"标题","desc":"简介"}}}'
-                  }
-                />
-              </label>
-              <p className="text-xs leading-5 text-muted">
-                JSON 会在工作台保存不可覆盖的快照；视频和封面路径相对于工程目录，重新导入不会覆盖已有上传记录。
-              </p>
-
-              <div className="surface-row space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Toggle
-                    checked={autoFill}
-                    onChange={setAutoFill}
-                    label="到时自动填写"
-                    hint="需保持本地工作台运行"
-                  />
-                  <DateTimeField
-                    label="开始填写时间（北京时间）"
-                    value={fillAt}
-                    onChange={setFillAt}
-                    disabled={!autoFill}
-                    placeholder="选择开始填写时间"
-                  />
-                </div>
-                <p className="text-xs text-muted">
-                  各平台正式发布时间由 JSON 中的 <code className="rounded bg-card px-1 py-0.5 text-ink">schedule</code> 决定，请提前预留上传时间。
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <button type="submit" className="btn-primary" disabled={saving || running}>
-                  {saving ? "保存中…" : "校验并登记"}
-                </button>
-                {projects.length > 0 && (
-                  <button type="button" className="btn" disabled={saving} onClick={() => setSection("projects")}>
-                    返回发布工程
-                  </button>
-                )}
-              </div>
-            </form>
+            <PublishForm
+              running={running}
+              onRegistered={registered}
+              onCancel={projects.length > 0 ? () => setSection("projects") : undefined}
+            />
           </Panel>
-        )}
+        </div>
       </div>
     </Page>
   );

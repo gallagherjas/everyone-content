@@ -46,6 +46,7 @@ import { pendingBloggerAccount, runScheduledCollection, type CollectionLaunch } 
 import { writingCorpus, saveWriting } from '../lib/writing.ts';
 import { platformApi } from './platforms.ts';
 import { schedulePlatforms, platformJobs } from '../lib/platform-jobs.ts';
+import { listFiles } from '../lib/platform-data.ts';
 const PORT = Number(process.env.WEB_PORT ?? 8788),
   DIST = join(ROOT, 'frontend', 'dist');
 const platformLogin = new PlatformLoginManager({ onConnected: () => setTimeout(scheduleCollection, 0).unref() });
@@ -213,6 +214,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL, db: Data
   if (method !== 'GET' && !/^\/api\/(auth\/[\w-]+\/cancel|accounts\/\d+)$/.test(path)) activeAccount(db, id);
   const platformResult = await platformApi(db,id,path,method,()=>body(req));
   if (platformResult) return json(res,platformResult.data,platformResult.code ?? 200);
+  if (path === '/api/files' && method === 'GET') return json(res, listFiles(url.searchParams));
   const auth = path.match(/^\/api\/auth\/([\w-]+)(?:\/(start|cancel|reuse))?$/);
   if (auth && Object.hasOwn(LOGIN_PLATFORMS, auth[1])) {
     const provider = auth[1] as CollectionProvider;
